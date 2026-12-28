@@ -1,0 +1,24 @@
+[package]
+name = "onit-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/natworksai/onit"
+publish = false
+description = "OnIt's fast core: turns a request into actions on the computer"
+
+[[bin]]
+name = "onit-core"
+path = "src/main.rs"
+
+[lib]
+name = "onit_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+ureq = { version = "3", features = ["json"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

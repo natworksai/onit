@@ -1,0 +1,43 @@
+name: Something went wrong
+description: OnIt did the wrong thing, or nothing at all
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out API keys and personal details, also in pictures. If something was sent, deleted or paid for without asking, use **Report a vulnerability** on the Security tab instead.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you asked OnIt to do, what it did, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: repeat
+    attributes:
+      label: How can we see it too?
+      description: The app or web page it happened in, and the steps.
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Which AI do you use?
+      options: [OpenAI, Claude, Gemini, DeepSeek, Another one]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Your macOS version and Mac, and the OnIt version or commit.
+      placeholder: macOS 26.3, M5, OnIt 0.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: times
+    attributes:
+      label: Timing log
+      description: If it was slow, the last lines of ~/Library/Logs/OnIt/times.log. They hold no words from your screen or request.
+      render: text

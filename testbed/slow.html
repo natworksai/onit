@@ -1,0 +1,11 @@
+<!doctype html>
+<title>Slow page</title>
+<button onclick="load()">Load</button>
+<p id="now">Nothing yet</p>
+<script>
+// Shows its answer in pieces, as pages do that fetch what they show.
+function load() {
+  const now = document.getElementById("now");
+  [["Loading", 100], ["Loading, almost", 350], ["Here is the answer: 42", 600]].forEach(([text, at]) => setTimeout(() => { now.textContent = text; }, at));
+}
+</script>

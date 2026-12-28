@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Trip form</title>
+<style>body{font:15px sans-serif;margin:20px}label{display:block;margin:6px 0}</style>
+<h1>Trip</h1>
+<form id="form" onsubmit="event.preventDefault();save()">
+<label>Name <input name="name"></label>
+<label>Country <select name="country"><option>Choose one</option><option>France</option><option>India</option><option>Japan</option></select></label>
+<label>Leaving on <input type="date" name="leaving"></label>
+<label>At <input type="time" name="at"></label>
+<label>People <input type="number" name="people" min="1" max="9"></label>
+<label><input type="checkbox" name="breakfast"> Breakfast</label>
+<label><input type="checkbox" name="news" checked> News by email</label>
+<fieldset><legend>Seat</legend><label><input type="radio" name="seat" value="window"> Window</label><label><input type="radio" name="seat" value="aisle"> Aisle</label></fieldset>
+<label>Notes <textarea name="notes"></textarea></label>
+<button>Save trip</button><p role="status" id="s"></p></form>
+<script>
+function save(){const data=Object.fromEntries(new FormData(document.getElementById("form")));fetch("/save",{method:"POST",body:JSON.stringify(data)}).then(()=>{document.getElementById("s").textContent="Trip saved"})}
+</script>

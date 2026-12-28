@@ -1,0 +1,2 @@
+# The lines are laid out by hand. This keeps editors from reformatting whole files on save.
+disable_all_formatting = true

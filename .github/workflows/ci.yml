@@ -1,0 +1,41 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked
+        working-directory: core
+      - run: cargo clippy --locked --all-targets -- -D warnings
+        working-directory: core
+
+  app:
+    name: Mac app
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: app/build.sh --with-driver
+      - name: Draw every state of the bar and windows
+        run: app/build/OnIt.app/Contents/MacOS/OnIt --look "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: error

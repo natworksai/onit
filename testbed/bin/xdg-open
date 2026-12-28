@@ -1,0 +1,3 @@
+#!/bin/sh
+# Opens an address in the Chrome of desk.sh, as an app would be opened.
+exec google-chrome --no-sandbox --user-data-dir=/tmp/desk-chrome "$@" >/dev/null 2>&1

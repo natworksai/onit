@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><title>Job form</title>
+<style>body{font:15px sans-serif;margin:20px;display:flex;gap:40px}label{display:block;margin:5px 0}input,select{width:230px}</style>
+<section id="cv"><h1>Curriculum vitae</h1>
+<p>Meera Pillai</p><p>Email: meera.pillai@example.com</p><p>Phone: +91 90000 12345</p><p>Lives in Kochi, India</p>
+<h2>Work</h2><p>Data analyst, Bluewave Labs, March 2021 to now, full time</p><p>Junior analyst, Orbit Foods, 2018 to 2021, full time</p>
+<h2>Study</h2><p>MSc Statistics, University of Kerala, 2018</p><p>BSc Mathematics, St. Teresa's College, 2016</p>
+<p>Skills: SQL, Python, Tableau</p><p>Can start: 1 February 2027. Willing to relocate: yes.</p>
+<p>Reference: Tom Varghese, +91 90000 99999</p></section>
+<form id="form" onsubmit="event.preventDefault();save()"><h1>Application</h1></form>
+<script>
+const fields=["First name","Last name","Email","Phone","City","Country","Current employer","Job title","Highest degree","University","Graduation year","Skills","Start date","Willing to relocate","Referral code"];
+const form=document.getElementById("form");
+for(const f of fields){const l=document.createElement("label");l.textContent=f+" ";const i=document.createElement("input");i.name=f;i.setAttribute("aria-label",f);l.append(i);form.append(l)}
+const b=document.createElement("button");b.textContent="Save draft";form.append(b);
+const s=document.createElement("p");s.setAttribute("role","status");form.append(s);
+function save(){const data=Object.fromEntries(new FormData(form));fetch("/save",{method:"POST",body:JSON.stringify(data)}).then(()=>{s.textContent="Draft saved"})}
+</script>

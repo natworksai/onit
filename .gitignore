@@ -1,0 +1,22 @@
+# Builds
+target/
+.build/
+build/
+dist/
+
+# Tests
+__pycache__/
+
+# Macs and editors
+.DS_Store
+.idea/
+.vscode/
+xcuserdata/
+.swiftpm/
+
+# Never share keys or certificates
+.env
+*.p12
+*.p8
+*.cer
+*.mobileprovision
