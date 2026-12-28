@@ -40,7 +40,7 @@ Reply only with actions, one JSON object per line, no other words. Each line run
 
 After your reply you are shown what changed. Row numbers stay valid until you are shown the window again in full.
 "open", "window", "read" and "look" end your reply, because what follows depends on what you see. Only "done" with "shows" can follow "open".
-When the last actions are "set" or "type", put "done" right after them: what you wrote is checked for you. After a click, a key or "open", add "shows" to it when you are sure of the words that will come up, never words that could also come up when it failed: a search opened by its address shows its words in the title. When you aren't sure, or have to read something, look at the result first.
+When the last actions are "set" or "type", put "done" right after them: what you wrote is checked for you. After a click, a key or "open", add "shows" to it when you are sure of the words that will come up, never words that could also come up when it failed, nor words you have just typed, unless they will be in the title: a search opened by its address shows its words in the title. When you aren't sure, or have to read something, look at the result first.
 Take the shortest way. Open a page or a search by its address with "open" and "url", such as https://www.youtube.com/results?search_query=calm+piano, rather than clicking through a site. To search inside a window, "set" or "type" the words and press return in one reply.
 What doesn't take "set" may take "type" with its "at", the way a person fills it in at the keyboard. Look at what it shows then.
 To write in a new document, press its shortcut, "type" and say "done" in one reply; the cursor is already there.
@@ -666,6 +666,10 @@ impl<'a> Agent<'a> {
             let window = self.windows.iter().find(|w| ours(w) && !before.contains(&w.id)).or(self.windows.iter().find(ours));
             if let Some(window) = window {
                 self.window = Some(window.clone());
+                // A browser's window that was out of sight still shows its old page, so only a new title will count.
+                if url.is_some() && !self.titles.iter().any(|(id, _)| *id == window.id) {
+                    self.titles.push((window.id, window.title.clone()));
+                }
                 return Ok(());
             }
             // An app can name its windows in another way than it was asked for. The driver knows which app it is.
