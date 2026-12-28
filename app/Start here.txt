@@ -12,7 +12,9 @@ WHAT YOU NEED
   they have been tested less. OpenAI charges you for what you use, apart
   from any ChatGPT plan. To get one:
   1. Go to platform.openai.com and sign in.
-  2. Add a little credit under Billing.
+  2. Add a little credit under Billing, and leave automatic top-up off.
+     Now and then a task asks the AI far more often than it needs to, so this
+     keeps the cost small.
   3. Go to platform.openai.com/api-keys, create a key and copy it.
   Keep the key to yourself. Don't send it to anyone.
 
@@ -56,6 +58,7 @@ Start with something small:
 
 GOOD TO KNOW
 
+- Expect some tasks to fail. It's early, and that is what you're testing.
 - What is in the window it works in goes to OpenAI: the text, and sometimes a
   picture. So close anything private first.
 - After a task it can keep listening. Every sentence it hears then goes to
