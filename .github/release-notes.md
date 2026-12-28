@@ -1,4 +1,4 @@
-An early version of OnIt, for people who like to try things. It works, but expect rough edges.
+An early version of OnIt, for people who like to try things. Simple tasks often work, but many tasks still fail.
 
 **To install:** download `OnIt.zip`, open it and follow `Start here.txt`. You need a Mac with an Apple chip, macOS 14 or later, and your own OpenAI, Claude, Gemini or DeepSeek key.
 
