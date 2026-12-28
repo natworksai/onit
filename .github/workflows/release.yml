@@ -1,0 +1,31 @@
+name: Draft release
+
+# Started by hand. It builds the app and puts it in a draft, which only the maintainers see until they publish it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked
+        working-directory: core
+      - run: app/build.sh --with-driver
+      - name: Pack the app with its guide
+        run: |
+          mkdir -p dist/OnIt
+          cp -R app/build/OnIt.app "app/Start here.txt" dist/OnIt/
+          codesign --verify --deep --strict dist/OnIt/OnIt.app
+          ditto -c -k --keepParent dist/OnIt dist/OnIt.zip
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw app/Info.plist)
+          gh release create "v$version" dist/OnIt.zip --draft --prerelease --target "$GITHUB_SHA" \
+            --title "OnIt $version" --notes-file .github/release-notes.md

@@ -1,0 +1,77 @@
+OnIt: START HERE
+
+OnIt is a small bar for your Mac. You tell it what to do, by voice or by
+typing, and it clicks and types for you. This is an early test copy.
+
+
+WHAT YOU NEED
+
+- A Mac with an Apple chip (M1 or newer) and macOS 14 or newer.
+  To check: Apple menu > About This Mac.
+- An OpenAI key of your own. Claude, Gemini and DeepSeek keys work too, but
+  they have been tested less. OpenAI charges you for what you use, apart
+  from any ChatGPT plan. To get one:
+  1. Go to platform.openai.com and sign in.
+  2. Add a little credit under Billing.
+  3. Go to platform.openai.com/api-keys, create a key and copy it.
+  Keep the key to yourself. Don't send it to anyone.
+
+
+OPEN IT THE FIRST TIME
+
+Apple hasn't checked this app, so your Mac will warn you. Only go on if you
+got it from github.com/natworksai/onit or directly from someone you trust.
+
+1. Drag OnIt into your Applications folder.
+2. Double-click it there. Your Mac says it can't check the app. Click Done.
+   Don't click Move to Bin.
+3. Open System Settings > Privacy & Security and scroll down.
+   Next to the line about OnIt, click Open Anyway.
+4. Confirm, with your password or fingerprint if your Mac asks.
+
+You only do this once.
+
+
+SET IT UP
+
+1. OnIt shows three switches. Allow the first two:
+   - Click and type for you (your Mac calls it Accessibility)
+   - See your screen (your Mac calls it Screen Recording)
+   Your Mac may ask to quit and reopen OnIt. That's fine.
+   "Hear you" is only needed if you want to talk to it.
+2. Choose OpenAI and paste your key.
+
+The first time you talk, it downloads about 630 MB, so use Wi-Fi.
+
+
+TRY IT
+
+- Hold Command + Shift + Space and talk. Or tap it and type.
+- Esc stops OnIt right away. Moving the mouse pauses it.
+
+Start with something small:
+- "Open Notes and write a shopping list with milk and bread"
+- "Open YouTube and search for calm piano"
+
+
+GOOD TO KNOW
+
+- What is in the window it works in goes to OpenAI: the text, and sometimes a
+  picture. So close anything private first.
+- After a task it can keep listening. Every sentence it hears then goes to
+  OpenAI as text. Say "go to sleep" to turn that off.
+- It asks before it sends, deletes or pays, but it can miss one. Watch it.
+- It can't fill in menus, dates and times on web pages reliably yet.
+- Type passwords and card numbers yourself.
+
+
+TELL US
+
+What did you ask, which app were you in, and what did it do instead?
+A picture of the bar helps. Leave out your key and anything private.
+
+
+REMOVE IT
+
+Quit OnIt from its icon in the menu bar and drag it from Applications to the
+Bin. Then delete your key at platform.openai.com/api-keys, so it stops working.
