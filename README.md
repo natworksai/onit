@@ -4,6 +4,10 @@
 
 OnIt is a small bar that floats above your Dock. Say "fill in this form from my CV" or "open Notes and write today's date", and it clicks and types for you. It is free and open source, and there is no OnIt account or server.
 
+<p align="center"><img src="docs/images/bar-rest.png" width="277" alt="The OnIt bar at rest, with its shortcut and a microphone button"></p>
+<p align="center"><img src="docs/images/bar-hearing.png" width="464" alt="OnIt hearing the request: Tell Priya Thursday at 3 works"></p>
+<p align="center"><img src="docs/images/bar-asking.png" width="464" alt="OnIt showing the message and asking: Send this to Priya Raman? Don't send, or Send"></p>
+
 > **Early version.** Simple tasks often work, but many tasks still fail. Read the [known limits](#known-limits) first, and watch it while it works.
 
 ## What it does
