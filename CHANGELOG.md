@@ -1,6 +1,6 @@
 # Changelog
 
-## Not released yet
+## 0.1.1 (29 December 2026)
 
 - Menus, dates and times in web forms are filled in, also in Safari
 - Waits for something slow by itself instead of asking the AI again and again, and says so when it takes too long
