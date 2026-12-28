@@ -22,6 +22,8 @@ pub struct Screen {
     pub cut_short: bool,
     /// The row that has the cursor, where the driver says so.
     pub cursor: Option<u64>,
+    /// The driver says of each control whether it has the cursor.
+    pub cursor_known: bool,
 }
 
 const BOXES: &[&str] = &[
@@ -68,7 +70,7 @@ impl Screen {
             }
             kept.push(row);
         }
-        Screen { snapshot: snapshot.into(), rows: kept, cut_short, cursor: None }
+        Screen { snapshot: snapshot.into(), rows: kept, cut_short, cursor: None, cursor_known: false }
     }
 
     /// Adds what the driver knows of a control and its rows leave out, such as whether it is on, or the number it shows.
@@ -76,6 +78,7 @@ impl Screen {
         let known: HashMap<u64, &Value> = elements.as_array().into_iter().flatten().filter_map(|e| Some((e["element_index"].as_u64()?, e))).collect();
         for row in &mut self.rows {
             let Some(element) = row.at.and_then(|at| known.get(&at)) else { continue };
+            self.cursor_known |= element["focused"].is_boolean();
             if element["focused"] == true {
                 self.cursor = row.at;
             }
@@ -127,6 +130,10 @@ impl Screen {
             self.snapshot.clone_from(&newer.snapshot);
         }
         same
+    }
+
+    pub fn no_field_has_the_cursor(&self) -> bool {
+        self.cursor_known && !self.cut_short && !self.cursor.and_then(|at| self.row(at)).is_some_and(Row::takes_text)
     }
 
     pub fn row(&self, at: u64) -> Option<&Row> {
@@ -320,6 +327,9 @@ mod tests {
         assert!(screen.row(1).unwrap().secret() && screen.row(2).unwrap().secret());
         assert!(!screen.show().contains("1234") && !screen.show().contains("hunter2"));
         assert_eq!(screen.cursor, Some(3));
+        assert!(!screen.no_field_has_the_cursor());
+        screen.cursor = None;
+        assert!(screen.no_field_has_the_cursor() && !Screen::default().no_field_has_the_cursor());
     }
 
     #[test]

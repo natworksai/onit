@@ -174,6 +174,8 @@ final class Session: ObservableObject {
                     // Nobody should have to talk over a reply.
                     self.speaker.stop()
                     self.show(words: words)
+                    // A task under way hears them out before it gives up or asks again.
+                    if !words.isEmpty { self.core?.say("talking") }
                 }
                 listener.onLevel = { [weak self] in self?.level = $0 }
                 self.listener = listener
@@ -198,6 +200,7 @@ final class Session: ObservableObject {
                 if stays {
                     show(words: "")
                     if !wish.isEmpty, !speaker.isEcho(wish) { take(wish, listener.said) }
+                    core?.say("silent")
                     // Those words may have turned voice off.
                     guard !Task.isCancelled else { return }
                     continue

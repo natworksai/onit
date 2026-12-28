@@ -22,7 +22,7 @@ Simple commands, such as "scroll down", skip the AI altogether (`instant.rs`).
 
 ## Between the app and the core
 
-The core prints one JSON object per line: `working`, `asking`, `done`, `failed` and so on. The app writes plain words back: `stop`, `pause`, `resume`, `yes`, `no`, or `say` and more words. You can do the same in a terminal:
+The core prints one JSON object per line: `working`, `asking`, `done`, `failed` and so on. The app writes plain words back: `stop`, `pause`, `resume`, `yes`, `no`, or `say` and more words. `talking` and `silent` tell it whether someone is in the middle of a sentence. You can do the same in a terminal:
 
 ```sh
 core/target/release/onit-core --provider openai "open Notes"

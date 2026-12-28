@@ -16,6 +16,9 @@ pub fn tell(event: &str, more: Value) {
     let _ = writeln!(out, "{line}").and_then(|_| out.flush());
 }
 
+/// Someone who has said nothing new for this long has finished, or it was only a noise.
+const PAUSE: Duration = Duration::from_secs(3);
+
 #[derive(Default)]
 struct State {
     paused: bool,
@@ -23,6 +26,8 @@ struct State {
     answer: Option<bool>,
     /// What the person said while the task was running, and the model hasn't been told yet.
     said: Vec<String>,
+    /// When the person was last heard saying something that isn't finished yet.
+    talking: Option<Instant>,
 }
 
 #[derive(Clone, Default)]
@@ -56,6 +61,8 @@ impl Control {
             "resume" => state.paused = false,
             "yes" => state.answer = Some(true),
             "no" => state.answer = Some(false),
+            "talking" => state.talking = Some(Instant::now()),
+            "silent" => state.talking = None,
             _ => match word.strip_prefix("say ") {
                 Some(words) => state.said.push(words.trim().to_owned()),
                 None => return,
@@ -66,6 +73,20 @@ impl Control {
 
     pub fn has_words(&self) -> bool {
         !self.0 .0.lock().unwrap().said.is_empty()
+    }
+
+    /// Waits while the person is in the middle of saying something, but no longer than `most`.
+    pub fn hear_out(&self, most: Duration) {
+        let (state, changed) = &*self.0;
+        let until = Instant::now() + most;
+        let mut state = state.lock().unwrap();
+        while let Some(last) = state.talking.filter(|_| !state.stopped) {
+            let left = (last + PAUSE).min(until).saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            state = changed.wait_timeout(state, left).unwrap().0;
+        }
     }
 
     /// What was said since the last time. The bar is told how much was taken in, and keeps the rest for the next task.
@@ -133,6 +154,29 @@ mod tests {
         assert_eq!(answer.join().unwrap(), Ok(false));
         assert_eq!(control.take_words(), ["send it to Priya instead"]);
         assert!(!control.has_words());
+    }
+
+    #[test]
+    fn someone_still_talking_is_heard_out() {
+        let control = Control::default();
+        control.hear_out(Duration::from_secs(5));
+        control.hear("talking");
+        let other = control.clone();
+        let heard = std::thread::spawn(move || {
+            other.hear_out(Duration::from_secs(5));
+            other.take_words()
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        control.hear("say and make it blue");
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!heard.is_finished());
+        control.hear("silent");
+        assert_eq!(heard.join().unwrap(), ["and make it blue"]);
+        // Talk that never ends, such as from a television, doesn't hold it up for long.
+        control.hear("talking");
+        let began = Instant::now();
+        control.hear_out(Duration::from_millis(100));
+        assert!(began.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

@@ -3,10 +3,12 @@ import json
 import os
 import pathlib
 import subprocess
+import threading
 import time
 
 HERE = pathlib.Path(__file__).parent
 SAVED = pathlib.Path("/tmp/saved.json")
+os.environ["PATH"] = f"{HERE / 'bin'}:{os.environ['PATH']}"
 
 
 def visit(path):
@@ -20,11 +22,21 @@ def visit(path):
     SAVED.unlink(missing_ok=True)
 
 
-def run(request, answer=None, stop_at=None, word="stop", options=(), before=None):
+def in_pieces(words):
+    # The person goes on for longer than the stand-in takes to give up on the first piece.
+    for wait, word in ((0.1, "talking"), (1.5, "say sentence"), (0.1, "talking"), (1.5, "say and the rest of it"), (0, "silent")):
+        time.sleep(wait)
+        words.write(word + "\n")
+        words.flush()
+
+
+def run(request, answer=None, stop_at=None, word="stop", options=(), before=None, pieces=False):
     """Answers the first question with `answer`, or says `word` when an event's text holds `stop_at`."""
     p = subprocess.Popen([HERE / "run.sh", *options, "--", request], stdin=-1, stdout=-1, text=True,
                          env=os.environ | ({"ONIT_BEFORE": json.dumps(before)} if before else {}))
     events = []
+    if pieces:
+        threading.Thread(target=in_pieces, args=(p.stdin,)).start()
     for line in p.stdout:
         events.append(json.loads(line) | {"at": time.time()})
         say = answer if events[-1]["event"] == "asking" else None
@@ -75,6 +87,10 @@ code, seen = run("Draft a note", stop_at="Scrolling", word="say no, write two")
 check("new words change a task under way", code == 0 and seen[-1]["numbers"]["turns"] == 2
       and [e["count"] for e in seen if e["event"] == "heard"] == [1], seen)
 
+code, seen = run("Half a", options=["--listening", "yes"], pieces=True)
+check("a request in pieces is heard out before giving up", code == 0 and seen[-1]["numbers"]["turns"] == 2
+      and [e["count"] for e in seen if e["event"] == "heard"] == [2], seen)
+
 code, seen = run("So I told her we'd be late", options=["--listening", "yes"])
 check("talk that isn't for it is left alone", code == 0 and seen[-1]["event"] == "ignored", seen)
 
@@ -98,6 +114,20 @@ check("a menu, a date, a time, a number, tick boxes and a choice all reach the p
 visit("/more")
 code, seen = run("Date and save", answer="yes")
 check("a date is shown to the model before a button is pressed", code == 0 and not SAVED.exists(), seen[-1])
+
+for wrongly, turns in [("", 1), (" wrongly", 2)]:
+    visit("/more")
+    code, seen = run("Quickly save" + wrongly)
+    check(f"a click is confirmed{wrongly} in {turns} turn(s)", code == 0 and SAVED.exists() and seen[-1]["numbers"]["turns"] == turns, seen[-1])
+    print("     ", seen[-1].get("seconds"), "s", seen[-1].get("numbers", {}).get("steps"))
+visit("/linked")
+code, seen = run("Go to the trip")
+check("a page is opened and confirmed in one turn", code == 0 and seen[-1]["numbers"]["turns"] == 1, seen[-1])
+print("     ", seen[-1].get("seconds"), "s", seen[-1].get("numbers", {}).get("steps"))
+
+visit("/linked")
+code, seen = run("Trust the echo")
+check("words that were typed don't confirm themselves", code == 0 and seen[-1]["numbers"]["turns"] in (2, 3), seen[-1])
 
 visit("/linked")
 code, seen = run("Only the city")
