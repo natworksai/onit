@@ -68,6 +68,18 @@ GOOD TO KNOW
 - Type passwords and card numbers yourself.
 
 
+WHEN YOU GET A NEWER COPY
+
+Your Mac treats it as a new app, so it asks again.
+
+1. Quit OnIt and replace it in Applications with the new one.
+2. Open it with Open Anyway, as you did the first time.
+3. In System Settings > Privacy & Security, open Accessibility, select OnIt
+   and remove it with the minus button. Do the same in Screen Recording.
+4. Allow both again when OnIt asks. Your Mac may also ask whether it may use
+   your saved key. Allow it.
+
+
 TELL US
 
 What did you ask, which app were you in, and what did it do instead?
