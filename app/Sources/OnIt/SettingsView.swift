@@ -69,7 +69,7 @@ struct SettingsView: View {
                 }
                 toggle("Pause when I move the mouse", $pauseOnMouse, last: true)
             }
-            Text("OnIt always checks with you before it sends, deletes or pays.").font(.body14).foregroundStyle(c.muted)
+            Text("OnIt asks before it sends, deletes or pays, but it can miss one, so keep an eye on it.").font(.body14).foregroundStyle(c.muted)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

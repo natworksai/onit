@@ -111,6 +111,14 @@ check("a menu, a date, a time, a number, tick boxes and a choice all reach the p
     "name": "Meera", "country": "India", "leaving": "2027-03-15", "at": "09:30", "people": "2", "breakfast": "on", "seat": "aisle",
     "notes": "Near the front"}, [saved, seen[-1]])
 
+PLAN = {"name": "Meera", "country": "India", "leaving": "2027-03-15", "at": "09:30", "people": "2", "breakfast": "on", "news": "on",
+        "seat": "aisle", "notes": "Near the front"}
+visit("/more")
+code, seen = run("Plan the trip")
+saved = json.loads(SAVED.read_text()) if SAVED.exists() else {}
+check("a whole form with a menu, a date and a time takes two turns", code == 0 and seen[-1]["numbers"]["turns"] <= 2 and saved == PLAN, [saved, seen[-1]])
+print("     ", seen[-1].get("seconds"), "s", seen[-1].get("numbers", {}).get("steps"))
+
 visit("/more")
 code, seen = run("Date and save", answer="yes")
 check("a date is shown to the model before a button is pressed", code == 0 and not SAVED.exists(), seen[-1])
@@ -149,6 +157,11 @@ for said in ["Open Zorble", "Open Zorble and play something"]:
 visit("/slow")
 code, seen = run("Load the answer")
 check("a page that is still changing is waited for without the model", code == 0 and seen[-1]["numbers"]["turns"] == 2, seen)
+
+visit("/slow?later")
+code, seen = run("Wait for the answer")
+check("a long wait takes few turns", code == 0 and seen[-1]["numbers"]["turns"] <= 4, seen)
+print("     ", seen[-1].get("seconds"), "s", seen[-1].get("numbers", {}).get("turns"), "turns")
 print("     ", seen[-1].get("seconds"), "s", seen[-1].get("numbers", {}).get("steps"))
 
 os.environ.update(REAL=os.environ.get("DRIVER", "cua-driver"), DRIVER=str(HERE / "menu.py"))
@@ -161,6 +174,14 @@ for country, said in [("India", "Finished."), ("Atlantis", "please check")]:
     left = json.loads(LIST.read_text()) if LIST.exists() else None
     check(f"a menu that only opens is chosen from, or closed: {country}", code == 0 and said in seen[-1]["text"]
           and left == {"open": False, "shown": country if country == "India" else "Choose one", "caught": 0}, [left, seen[-1]])
+
+visit("/more")
+code, seen = run("Plan the trip")
+saved = json.loads(SAVED.read_text()) if SAVED.exists() else {}
+# This driver only shows the menu's choice and doesn't make it, so the page keeps its first one.
+check("a date and a time go in by their parts, key by key, in one turn", code == 0 and seen[-1]["numbers"]["turns"] == 1 and saved == PLAN | {"country": "Choose one"},
+      [saved, seen[-1]])
+print("     ", seen[-1].get("seconds"), "s", seen[-1].get("numbers", {}).get("steps"))
 
 os.environ["DRIVER"] = str(HERE / "safari.py")
 visit("/?form")

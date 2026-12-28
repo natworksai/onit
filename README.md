@@ -59,7 +59,7 @@ The speech models are downloaded from Hugging Face the first time they are neede
 
 ## Known limits
 
-- **Menus, dates and times in web forms** don't work reliably in Safari. Fill those in yourself for now.
+- **Menus, dates and times in web forms** work in the forms we tried in Safari. Some sites draw their own, so check those before you send anything.
 - **The question before sending, deleting or paying** goes by the words on a button, and knows only English ones. It can miss something, so watch what it does.
 - **A web page can try to trick the AI** with hidden instructions. OnIt tells the AI to ignore them, but no such defence is complete.
 - **Passwords, card numbers and codes** are left for you to type.

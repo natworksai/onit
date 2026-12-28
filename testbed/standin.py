@@ -18,8 +18,8 @@ LOG = os.environ.get("STANDIN_LOG")
 # One of each kind of control: more.html. Each is tried in a turn of its own, so that one that fails doesn't hide the next.
 # Where a browser takes no set value for a number, a click and typing follow. In front: what the row must show to skip those.
 TRIP = [("", "set", "Name", "Meera"), ("", "set", "Country", "India"),
-        ("", "type", "date", "date"),
-        ("", "type", "(Hour|hour).*", "0930AM"),
+        *[("", "set", f".*({part}|{part.lower()}).*", text) for part, text in
+          [("Month", "3"), ("Day", "15"), ("Year", "2027"), ("Hour", "9"), ("Minute", "30"), ("AM/PM", "AM")]],
         ("", "set", "People", "2"), ("2", "click", "People", None), ("2", "type", "", "2"),
         ("", "click", "Breakfast", None), ("", "click", "News by email", None), ("", "click", ".*Aisle", None),
         ("", "set", "Notes", "Near the front"), ("", "click", "Save trip", None)]
@@ -57,14 +57,6 @@ def try_next(turn, now):
                 trip["todo"].pop(0)
     while trip["todo"]:
         trip["last"] = _, do, name, text = trip["todo"].pop(0)
-        if name == "date":
-            # Which part comes first depends on the country the computer is set to.
-            parts = sorted((at, re.search("month|day|year", label.lower())[0]) for label, at in rows.items() if re.search("month|day|year", label.lower()))
-            print("  order of the date:", [part for _, part in parts], flush=True)
-            if not parts:
-                continue
-            digits = "".join({"month": "03", "day": "15", "year": "2027"}[part] for _, part in parts)
-            return {"do": do, "at": parts[0][0], "text": digits}
         if not name:
             return {"do": do, "text": text}
         at = next((at for label, at in rows.items() if re.fullmatch(name, label)), None)
@@ -99,6 +91,23 @@ def reply(messages):
         if turn == 2 and "rows have moved" in now:
             return [{"do": "set", "at": row("Name"), "text": "Meera"}, {"do": "click", "at": row("Save trip")}]
         return [{"do": "done", "say": "Finished."}]
+    if request.startswith("Plan the trip"):
+        # Everything in one reply, a date and a time by their parts.
+        # They are called "Month Leaving on" in one browser and "month" in another, and not every computer has AM and PM.
+        def part(name):
+            found = re.findall(rf'^(\d+) [a-z ]+ "[^"\n]*{name}[^"\n]*"', text, re.M | re.I)
+            return int(found[-1]) if found else None
+        if turn == 1:
+            wanted = [("Name", "Meera"), ("Country", "India"), ("Month", "3"), ("Day", "15"), ("Year", "2027"), ("Hour", "9"), ("Minute", "30"),
+                      ("AM/PM", "AM"), ("People", "2"), ("Notes", "Near the front")]
+            return [{"do": "set", "at": part(name), "text": value} for name, value in wanted if part(name) is not None] + [
+                {"do": "click", "at": part("Breakfast")}, {"do": "click", "at": part("Aisle")}, {"do": "click", "at": row("Save trip")},
+                {"do": "done", "say": "Trip saved", "shows": "Trip saved"}]
+        # Chrome on Linux doesn't tell what its menu shows, so that is asked about once.
+        if turn == 2 and "Check below that \"Country\" shows" in now:
+            return [{"do": "click", "at": part("Breakfast")}, {"do": "click", "at": part("Aisle")}, {"do": "click", "at": row("Save trip")},
+                    {"do": "done", "say": "Trip saved", "shows": "Trip saved"}]
+        return [{"do": "fail", "say": now[:600]}]
     if request.startswith("Quickly save"):
         words = "Trip lost" if "wrongly" in request else "Trip saved"
         if turn == 1:
@@ -166,6 +175,8 @@ def reply(messages):
         if "answer: 42" in now:
             return [{"do": "done", "answer": "42"}]
         return [{"do": "read"}]
+    if request.startswith("Wait"):
+        return [{"do": "done", "answer": "42"} if "answer: 42" in now else {"do": "read"}]
     if request.startswith("Claim"):
         return [{"do": "done", "say": "Done"}]
     if request.startswith("Lie"):

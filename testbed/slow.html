@@ -8,4 +8,6 @@ function load() {
   const now = document.getElementById("now");
   [["Loading", 100], ["Loading, almost", 350], ["Here is the answer: 42", 600]].forEach(([text, at]) => setTimeout(() => { now.textContent = text; }, at));
 }
+// One that takes long shows nothing at all until then.
+if (location.search === "?later") setTimeout(() => { document.getElementById("now").textContent = "Here is the answer: 42"; }, 12000);
 </script>

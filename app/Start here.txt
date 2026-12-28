@@ -64,7 +64,7 @@ GOOD TO KNOW
 - After a task it can keep listening. Every sentence it hears then goes to
   OpenAI as text. Say "go to sleep" to turn that off.
 - It asks before it sends, deletes or pays, but it can miss one. Watch it.
-- It can't fill in menus, dates and times on web pages reliably yet.
+- Menus, dates and times on web pages can still go wrong. Check them.
 - Type passwords and card numbers yourself.
 
 

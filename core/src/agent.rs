@@ -20,6 +20,11 @@ const SLOW: Duration = Duration::from_millis(700);
 
 /// How long a person who is still talking is waited for.
 const HEAR_OUT: Duration = Duration::from_secs(6);
+/// Milliseconds between keys, for what takes only one at a time.
+const KEY_GAP: u64 = 10;
+/// How often in a row the model may ask to wait. Each time costs the person a turn, so OnIt itself waits longer each time,
+/// more than a minute in all.
+const MOST_WAITS: u32 = 6;
 
 const SYSTEM: &str = r#"You operate a person's computer for them. You see a window as text rows: `12 textfield "Email" = "a@b.c" (off)` is row 12, a text field named Email that holds a@b.c and is switched off. Lines without a number are plain text.
 
@@ -45,7 +50,7 @@ After your reply you are shown what changed. Row numbers stay valid until you ar
 "open", "window", "read" and "look" end your reply, because what follows depends on what you see. Only "done" with "shows" can follow "open".
 When the last actions are "set" or "type", put "done" right after them: what you wrote is checked for you. After a click, a key or "open", add "shows" to it when you are sure of the words that will come up, never words that could also come up when it failed, nor words you have just typed, unless they will be in the title: a search opened by its address shows its words in the title. When you aren't sure, or have to read something, look at the result first.
 Take the shortest way. Open a page or a search by its address with "open" and "url", such as https://www.youtube.com/results?search_query=calm+piano, rather than clicking through a site. To search inside a window, "set" or "type" the words and press return in one reply.
-What doesn't take "set" may take "type" with its "at", the way a person fills it in at the keyboard. Look at what it shows then.
+A date or time is often split into parts, such as month, day and year: "set" each part to its number, all in one reply. Set AM or PM too, also where it shows the right one already: an empty time can show it and still miss it. What doesn't take "set" may take "type" with its "at", the way a person fills it in at the keyboard. Look at what it shows then.
 To write in a new document, press its shortcut, "type" and say "done" in one reply; the cursor is already there.
 What you say is shown and read aloud to someone who doesn't know how this works: no rows, fields, menus, buttons or steps.
 Requests are mostly spoken, so a word can be misheard, a name misspelled or a sentence cut off. Read it by how it sounds and by what is on the screen, and do the most likely thing. A short or loose request is about the window you see, or goes on from the one before. Say "unclear" only when no reading makes sense, or when a wrong guess would lose or send something; "say" then asks for the one thing you need to know.
@@ -139,6 +144,8 @@ pub struct Agent<'a> {
     opening: bool,
     /// The model asked to wait for something that is still to come.
     waiting: bool,
+    /// How often in a row it has asked that.
+    waits: u32,
     /// What the "done" of this reply says will show.
     shows: Option<String>,
     /// All that was written since the last look.
@@ -148,6 +155,10 @@ pub struct Agent<'a> {
     titles: Vec<(u64, String)>,
     /// Fields that didn't hold what was set, and haven't been set again. The person decides whether to go on with them.
     owed: Vec<(Row, String)>,
+    /// Kinds of controls that took a number only from the keyboard. The next one of the kind gets it that way at once.
+    keyed: Vec<String>,
+    /// The same as `owed` for those the person chose to go on with. They aren't asked again, only told at the end.
+    let_be: Vec<(Row, String)>,
     /// Rows of a list that a control opened when it was set. It is closed before anything else is done.
     opened: Vec<Row>,
     /// The model has been told once, at its "done", that something isn't right yet.
@@ -177,11 +188,14 @@ impl<'a> Agent<'a> {
             loading: false,
             opening: false,
             waiting: false,
+            waits: 0,
             shows: None,
             written: Vec::new(),
             seen: None,
             titles: Vec::new(),
             owed: Vec::new(),
+            let_be: Vec::new(),
+            keyed: Vec::new(),
             opened: Vec::new(),
             reminded: false,
             ignoring: false,
@@ -392,6 +406,9 @@ impl<'a> Agent<'a> {
             self.note("spoken over");
             return Next::Look("The person spoke, so your last line was not run, nor anything after it.".into());
         }
+        if !matches!(action, Action::Read | Action::Look) {
+            self.waits = 0;
+        }
         let at = match &action {
             Action::Click { at, .. } | Action::Set { at, .. } | Action::Type { at: Some(at), .. } => Some(*at),
             _ => None,
@@ -448,7 +465,7 @@ impl<'a> Agent<'a> {
                     1 => " One other box is wrong too.".into(),
                     n => format!(" {n} other boxes are wrong too."),
                 };
-                let question = format!("\u{201c}{}\u{201d} {shown}, not \u{201c}{}\u{201d}.{others} Go on anyway?", row.label, start_of(text));
+                let question = format!("\u{201c}{}\u{201d} {shown}, not \u{201c}{}\u{201d}.{others} Go on anyway?", self.screen.name(row), start_of(text));
                 match self.control.ask(&question, json!({ "yes": "Go on" })) {
                     Err(Stopped) => return Next::End(End::Stopped),
                     Ok((yes, waited)) => {
@@ -459,7 +476,7 @@ impl<'a> Agent<'a> {
                         if !yes {
                             return Next::Look("The person said no to going on while fields are wrong. Your last line was not run, nor anything after it.".into());
                         }
-                        self.owed.clear();
+                        self.let_be.append(&mut self.owed);
                     }
                 }
             }
@@ -548,7 +565,15 @@ impl<'a> Agent<'a> {
                 sleep(Duration::from_millis(300));
                 self.loading = true;
                 self.waiting = true;
-                return Next::Look(String::new());
+                self.waits += 1;
+                if self.waits > MOST_WAITS {
+                    self.report.trouble = Some("waited too long".into());
+                    return Next::End(End::Failed("It's taking too long. Try again in a moment.".into()));
+                }
+                return Next::Look(match self.waits {
+                    1 | 2 => String::new(),
+                    _ => "You have waited several times in a row, which costs the person money. Wait again only if it is plainly still loading; otherwise do something else, or end.".into(),
+                });
             }
             Action::Look => return Next::Picture,
             Action::Window { id } => {
@@ -574,13 +599,32 @@ impl<'a> Agent<'a> {
             }
             Action::Set { at, text } => {
                 self.written.push(text.clone());
-                self.owed.retain(|(r, _)| r.role != row.role || r.label != row.label);
-                let token = self.screen.token(at);
-                let mut result = self
-                    .enter(&row, &token)
-                    .and_then(|()| self.on_window("set_value", json!({ "element_token": token, "value": text })));
-                if matches!(&result, Err(f) if f.code != "driver") && !row.takes_text() {
+                for wrong in [&mut self.owed, &mut self.let_be] {
+                    wrong.retain(|(r, _)| r.role != row.role || r.label != row.label);
+                }
+                let counts = counts(&row, &text);
+                // One that is still empty takes its number from the keyboard, as it would from a person: some pages let it be
+                // set and say nothing, but don't take it.
+                // What AM or PM shows can stand for an empty one just the same.
+                let half = !text.contains(|c: char| c.is_ascii_digit());
+                let blank = counts && (half || ["", "0"].contains(&row.value.trim().trim_end_matches(".0")));
+                let mut result = if blank || counts && self.keyed.contains(&row.role) {
+                    self.key_in(at, &text)
+                } else if let Some(chosen) = self.open_and_choose(&row, at, &text) {
+                    chosen
+                } else {
+                    // Trying to choose can have moved the rows.
+                    let token = self.screen.token(at);
+                    self.enter(&row, &token).and_then(|()| self.on_window("set_value", json!({ "element_token": token, "value": text })))
+                };
+                if matches!(&result, Err(f) if !["driver", "moved"].contains(&f.code.as_str())) && !row.takes_text() && self.opened.is_empty() {
                     result = self.choose(&row, &text, result);
+                }
+                if matches!(&result, Err(f) if !["driver", "moved"].contains(&f.code.as_str())) && self.opened.is_empty() && counts && !blank {
+                    result = self.key_in(at, &text);
+                    if result.is_ok() && !self.keyed.contains(&row.role) {
+                        self.keyed.push(row.role.clone());
+                    }
                 }
                 self.set.push((row, text, matches!(result, Ok(Proof::Seen))));
                 result
@@ -602,6 +646,11 @@ impl<'a> Agent<'a> {
                     sleep(Duration::from_millis(600));
                 }
                 let mut arguments = json!({ "text": text });
+                // Many characters can come as one key press, and what isn't a text field may take only the first of them.
+                let in_field = if at.is_some() { row.takes_text() } else { self.screen.cursor.is_some() };
+                if !in_field && text.chars().count() <= 40 {
+                    arguments["delay_ms"] = json!(KEY_GAP);
+                }
                 if let Some(at) = at {
                     arguments["element_token"] = json!(self.screen.token(at));
                 }
@@ -661,6 +710,10 @@ impl<'a> Agent<'a> {
         }
     }
 
+    fn key_in(&mut self, at: u64, text: &str) -> Result<Proof, Failure> {
+        self.on_window("type_text", json!({ "element_token": self.screen.token(at), "text": text, "delay_ms": KEY_GAP }))
+    }
+
     /// Puts the cursor into a field before it is written to, as a person does. Some apps hand what is written to a field
     /// without the cursor to the one that has it, so a form would fill up one field off.
     fn enter(&mut self, row: &Row, token: &str) -> Result<(), Failure> {
@@ -675,7 +728,7 @@ impl<'a> Agent<'a> {
 
     fn on_window(&mut self, tool: &str, mut arguments: Value) -> Result<Proof, Failure> {
         let Some(window) = &self.window else {
-            return Err(Failure { code: "no_window".into(), text: "No window is open. Open an app first.".into(), nothing_done: true });
+            return Err(Failure { code: "no_window".into(), text: "No window is open. Open an app first.".into(), nothing_done: true, wants_front: false });
         };
         if matches!(tool, "set_value" | "invoke_menu") {
             arguments["pid"] = json!(window.pid);
@@ -688,7 +741,7 @@ impl<'a> Agent<'a> {
             Some("confirmed") => Ok(Proof::Seen),
             Some("partial") => {
                 let text = "only part of the text was typed. Look at what is there before you add the rest.";
-                Err(Failure { code: "partial".into(), text: text.into(), nothing_done: false })
+                Err(Failure { code: "partial".into(), text: text.into(), nothing_done: false, wants_front: false })
             }
             _ => Ok(Proof::None),
         }
@@ -821,18 +874,20 @@ impl<'a> Agent<'a> {
         // A round with the model costs seconds and a look a tenth of one, so a window that is still changing is waited for here.
         let most = Duration::from_millis(match (self.loading, self.unchecked) {
             _ if !self.driver.prompt || !after_action || self.blind() => 0,
-            (true, _) if self.waiting => 5000,
+            (true, _) if self.waiting => 5000 << self.waits.saturating_sub(1).min(3),
             (true, _) => 2500,
             (_, true) => 1000,
             _ => 0,
         });
-        while started.elapsed() < most && self.control.may_go_on().is_ok() {
-            sleep(Duration::from_millis(120));
+        let pause = Duration::from_millis(if self.waits > 1 { 400 } else { 120 });
+        while started.elapsed() < most && self.control.may_go_on().is_ok() && !self.control.has_words() {
+            sleep(pause);
             let again = self.snapshot(false, WHOLE)?.0;
             let still = again.alike(&screen);
             screen = again;
-            // What was opened may not have begun to show yet.
-            if still && !screen.rows.is_empty() && !(self.loading && screen.rows == self.screen.rows && started.elapsed() < most / 2) {
+            // What was opened may not have begun to show yet. After several waits, a change was not yet what they were for.
+            let early = self.loading && (screen.rows == self.screen.rows || self.waits > 2) && started.elapsed() < most / 2;
+            if still && !screen.rows.is_empty() && !early {
                 break;
             }
         }
@@ -923,7 +978,7 @@ impl<'a> Agent<'a> {
             if !self.comes_up(&words, &mut news)? {
                 // It has been waited for already.
                 (self.unchecked, self.preparing, self.loading) = (false, false, false);
-                return Ok(Some(format!("\"{words}\" didn't come up. Check the result below. Say \"done\" again, without \"shows\", if it is right.{news}")));
+                return Ok(Some(format!("\"{words}\" didn't come up. Check the result below. Say \"done\" again, without \"shows\", if it is right. A form can refuse a date or time that misses a part, also without saying so.{news}")));
             }
         }
         if self.unchecked || self.preparing || self.loading {
@@ -972,7 +1027,7 @@ impl<'a> Agent<'a> {
         let mut mended = false;
         let mut tries = 0;
         let (wrong, unsure, now) = loop {
-            let now = self.snapshot(false, WHOLE)?.0;
+            let now = self.snapshot(false, WHOLE)?.0.numbered_as(&self.screen);
             let state = |wanted: Option<bool>| -> Vec<(Row, String)> {
                 let last = |i: usize, row: &Row| !self.set[i + 1..].iter().any(|(later, ..)| later.at == row.at);
                 let written = self.set.iter().enumerate().filter(|(i, (row, ..))| last(*i, row));
@@ -1075,12 +1130,13 @@ impl<'a> Agent<'a> {
 
     /// A "done" with what is still wrong added to it, so that the person hears of it.
     fn honest(&self, end: End) -> End {
-        let (End::Done(say), Some((row, text))) = (&end, self.owed.first()) else { return end };
-        let more = match self.owed.len() - 1 {
+        let wrong: Vec<&(Row, String)> = self.owed.iter().chain(self.let_be.iter().filter(|(row, text)| shows(&self.screen, row, text) != Some(true))).collect();
+        let (End::Done(say), Some((row, text))) = (&end, wrong.first()) else { return end };
+        let more = match wrong.len() - 1 {
             0 => String::new(),
             n => format!(" {n} more need a look too."),
         };
-        End::Done(format!("{say} But please check \u{201c}{}\u{201d}: it doesn't show \u{201c}{}\u{201d}.{more}", row.label, start_of(text)).trim().to_owned())
+        End::Done(format!("{say} But please check \u{201c}{}\u{201d}: it doesn't show \u{201c}{}\u{201d}.{more}", self.screen.name(row), start_of(text)).trim().to_owned())
     }
 
     /// The second way to set a control that isn't a field: many open a list, and what is wanted is in it. The one new row
@@ -1088,13 +1144,30 @@ impl<'a> Agent<'a> {
     fn choose(&mut self, row: &Row, text: &str, failed: Result<Proof, Failure>) -> Result<Proof, Failure> {
         let started = Instant::now();
         let look = |agent: &mut Self| agent.snapshot(false, WHOLE).map(|(screen, _)| screen).unwrap_or_default();
-        let now = look(self);
+        let mut now = look(self);
         let count = |screen: &Screen, row: &Row| screen.rows.iter().filter(|r| r.role == row.role && r.label == row.label && r.value == row.value).count();
-        let new: Vec<Row> = now.rows.iter().filter(|r| r.at.is_some() && count(&now, r) > count(&self.screen, r)).cloned().collect();
-        self.opened = if new.iter().any(|r| r.role.contains("menu") || r.role.contains("list") || r.role.contains("option")) { new.clone() } else { Vec::new() };
+        let since = |agent: &Self, now: &Screen| -> Vec<Row> {
+            now.rows.iter().filter(|r| r.at.is_some() && count(now, r) > count(&agent.screen, r)).cloned().collect()
+        };
+        let list = |new: &[Row]| new.iter().any(|r| r.role.contains("menu") || r.role.contains("list") || r.role.contains("option"));
+        let mut new = since(self, &now);
+        // A list can take a moment to show.
+        for _ in 0..3 {
+            if list(&new) || self.control.may_go_on().is_err() {
+                break;
+            }
+            sleep(Duration::from_millis(100));
+            now = look(self);
+            new = since(self, &now);
+        }
+        self.opened = if list(&new) { new.clone() } else { Vec::new() };
         let name = |r: &Row| if r.label.is_empty() { r.value.clone() } else { r.label.clone() };
         let wanted: Vec<&Row> = new.iter().filter(|r| !r.takes_text() && plain(&name(r)).to_lowercase() == plain(text).to_lowercase()).collect();
         self.took("list", started);
+        if self.opened.is_empty() {
+            // The driver forgets the older look with this one.
+            self.screen.follow(&now.clone().numbered_as(&self.screen));
+        }
         let [item] = wanted[..] else { return failed };
         let at = item.at.unwrap_or_default();
         let place = Place { app: self.window.as_ref().map_or("", |w| &w.app), title: self.window.as_ref().map_or("", |w| &w.title), commit: None };
@@ -1102,7 +1175,14 @@ impl<'a> Agent<'a> {
         if self.opened.is_empty() || safety::question(&Action::Click { at, count: 1 }, &name(item), &place).is_some() || self.control.may_go_on().is_err() {
             return failed;
         }
-        self.on_window("click", json!({ "element_token": now.token(at), "count": 1 }))?;
+        // Bringing the app to the front could close the list, so an item that can't be clicked is picked from the keyboard.
+        let clicked = self.on_window("click", json!({ "element_token": now.token(at), "count": 1, "delivery_mode": "background" }));
+        if let Err(f) = clicked {
+            self.refused("not clicked", &f);
+            if !f.nothing_done || !self.pick(row, item, &new)? {
+                return failed;
+            }
+        }
         let mut after = look(self);
         for _ in 0..5 {
             if shows(&after, row, text) == Some(true) && count(&after, item) < count(&now, item) {
@@ -1118,10 +1198,58 @@ impl<'a> Agent<'a> {
         if shows(&after, row, text) != Some(true) {
             return failed;
         }
-        if self.screen.follow(&after) {
+        if self.screen.follow(&after.numbered_as(&self.screen)) {
             return Ok(Proof::Seen);
         }
-        Err(Failure { code: "moved".into(), text: format!("\"{}\" now shows \"{text}\", but the rows have moved. Go on from what you see below.", row.label), nothing_done: false })
+        Err(Failure { code: "moved".into(), text: format!("\"{}\" now shows \"{text}\", but the rows have moved. Go on from what you see below.", row.label), nothing_done: false, wants_front: false })
+    }
+
+    /// Opens the list of a menu button and chooses from it, as a person does. The driver's own way can wait seconds for a list
+    /// that shows elsewhere than it looks. None when no list came up, or the app would have to come to the front for it.
+    fn open_and_choose(&mut self, row: &Row, at: u64, text: &str) -> Option<Result<Proof, Failure>> {
+        if !row.role.contains("popup") {
+            return None;
+        }
+        if shows(&self.screen, row, text) == Some(true) {
+            return Some(Ok(Proof::Seen));
+        }
+        let started = Instant::now();
+        let press = json!({ "element_token": self.screen.token(at), "count": 1, "delivery_mode": "background", "post_action_wait": "none" });
+        let pressed = self.on_window("click", press);
+        self.took("open list", started);
+        if let Err(f) = pressed {
+            self.refused("not opened", &f);
+            return None;
+        }
+        let failed = Failure { code: "not_chosen".into(), text: format!("The list is open, but \"{text}\" was not chosen from it."), nothing_done: false, wants_front: false };
+        let chosen = self.choose(row, text, Err(failed));
+        let no_list = matches!(&chosen, Err(f) if f.code == "not_chosen") && self.opened.is_empty();
+        (!no_list).then_some(chosen)
+    }
+
+    /// Goes to an item of the open list with the arrow keys, from the one that is chosen now, and takes it with Return.
+    fn pick(&mut self, row: &Row, item: &Row, new: &[Row]) -> Result<bool, Failure> {
+        let name = |r: &Row| plain(if r.label.is_empty() { &r.value } else { &r.label }).to_lowercase();
+        // The arrows pass over what is off, and over lines between items.
+        let items: Vec<&Row> = new.iter().filter(|r| r.role == item.role && !name(r).is_empty() && !r.notes.contains(&"off")).collect();
+        let place = |wanted: String| items.iter().position(|r| name(r) == wanted);
+        let (Some(from), Some(to)) = (place(plain(&row.value).to_lowercase()), place(name(item))) else { return Ok(false) };
+        let press = |agent: &mut Self, key: &str| {
+            agent.on_window("press_key", json!({ "key": key, "modifiers": [], "delivery_mode": "background" })).map(|_| ())
+        };
+        for _ in 0..from.abs_diff(to) {
+            if self.control.may_go_on().is_err() {
+                return Ok(false);
+            }
+            press(self, if to > from { "down" } else { "up" })?;
+        }
+        // Without the list, Return could send the form.
+        let open = self.snapshot(false, WHOLE).is_ok_and(|(now, _)| now.rows.iter().any(|r| r.role == item.role && name(r) == name(item)));
+        if !open || self.control.may_go_on().is_err() {
+            return Ok(false);
+        }
+        press(self, "return")?;
+        Ok(true)
     }
 
     /// Closes a list that was opened to choose from, when it is still there.
@@ -1138,9 +1266,10 @@ impl<'a> Agent<'a> {
     /// that one is set again. Letters can be shortcuts for anything else than a field, so there the model finds another way.
     /// Whether it helped shows at the next look.
     fn mend(&mut self, now: &Screen, row: &Row, text: &str) {
-        let Some(at) = same_row(now, row).and_then(|r| r.at).filter(|_| row.takes_text()) else { return };
+        let Some(at) = same_row(now, row).and_then(|r| r.at).filter(|_| row.takes_text() || counts(row, text)) else { return };
         let token = self.screen.token(at);
-        let empty = same_row(now, row).is_some_and(|r| r.value.trim().is_empty());
+        // A part of a date or a time starts over by itself when it is typed into.
+        let empty = !row.takes_text() || same_row(now, row).is_some_and(|r| r.value.trim().is_empty());
         let started = Instant::now();
         // By keyboard a line break is the Return key, which can send. Only the model may do that, and the person is asked.
         if empty && text.contains(['\n', '\r']) {
@@ -1149,6 +1278,9 @@ impl<'a> Agent<'a> {
         let (tool, name) = if empty { ("type_text", "text") } else { ("set_value", "value") };
         let mut arguments = json!({ "element_token": token });
         arguments[name] = json!(text);
+        if !row.takes_text() {
+            arguments["delay_ms"] = json!(KEY_GAP);
+        }
         let tried = self.enter(row, &token).and_then(|()| self.on_window(tool, arguments));
         if let Err(f) = tried {
             self.refused("not mended", &f);
@@ -1229,6 +1361,11 @@ fn counterpart<'a>(old: &Screen, new: &'a Screen, row: &Row) -> Option<&'a Row> 
 fn shows(screen: &Screen, row: &Row, text: &str) -> Option<bool> {
     let shown = same_row(screen, row)?.value.trim();
     let same_number = matches!((shown.parse::<f64>(), text.trim().parse::<f64>()), (Ok(a), Ok(b)) if a == b);
+    // Morning and afternoon can show as a number. That it changed is all there is to see then.
+    let half = counts(row, text) && !text.contains(|c: char| c.is_ascii_digit()) && shown.parse::<f64>().is_ok();
+    if half {
+        return (shown != row.value.trim()).then_some(true);
+    }
     if same_value(shown, text) || same_number || !row.takes_text() && plain(shown).to_lowercase() == plain(text).to_lowercase() {
         Some(true)
     } else if row.takes_text() || !shown.is_empty() && shown == row.value.trim() {
@@ -1236,6 +1373,15 @@ fn shows(screen: &Screen, row: &Row, text: &str) -> Option<bool> {
     } else {
         None
     }
+}
+
+/// Whether this is a number, or "AM" or "PM", for a control that counts, such as a part of a date. Anywhere else than in a
+/// text field, letters can be shortcuts, and a digit does nothing to a button.
+fn counts(row: &Row, text: &str) -> bool {
+    let presses = ["button", "link", "menu", "check", "radio", "tab", "switch", "toggle"].iter().any(|kind| row.role.contains(kind));
+    let half = ["am", "pm"].contains(&text.trim().to_lowercase().as_str());
+    let number = text.chars().any(|c| c.is_ascii_digit()) && text.chars().all(|c| c.is_ascii_digit() || " .,:/-".contains(c));
+    !row.takes_text() && !(presses && !row.role.contains("spin")) && text.chars().count() <= 12 && (half || number)
 }
 
 fn start_of(text: &str) -> String {
@@ -1349,6 +1495,23 @@ mod tests {
         assert_eq!(after(&row("slider", "1"), "40.0", "40"), Some(true));
         assert_eq!(after(&row("textfield", ""), "Pillai", "Meera"), Some(false));
         assert_eq!(after(&row("textfield", ""), "", "Meera"), Some(false));
+    }
+
+    #[test]
+    fn only_what_counts_is_typed_into() {
+        let row = |role: &str| Row { at: Some(1), role: role.into(), ..Row::default() };
+        for (role, text, right) in [("incrementor", "03", true), ("spin button", "AM", true), ("datefield", "15/03/2027", true),
+            ("incrementor", "delete", false), ("button", "3", false), ("popupbutton", "2027", false), ("textfield", "3", false)] {
+            assert_eq!(counts(&row(role), text), right, "{role} {text}");
+        }
+    }
+
+    #[test]
+    fn a_part_is_named_with_its_whole() {
+        let tree = "- [1] AXTextField \"Name\"\n- AXStaticText = \"Leaving on\"\n- [2] AXIncrementor \"day\"\n- AXStaticText = \"/\"\n- [3] AXIncrementor \"month\"\n";
+        let screen = Screen::read(tree, "s1", false);
+        assert_eq!(screen.name(&screen.rows[4]), "Leaving on (month)");
+        assert_eq!(screen.name(&screen.rows[0]), "Name");
     }
 
     #[test]

@@ -23,6 +23,8 @@ pub struct Failure {
     pub text: String,
     /// The driver says it did nothing, so trying another way can't do the thing twice.
     pub nothing_done: bool,
+    /// The driver says the same would work with the app in front.
+    pub wants_front: bool,
 }
 
 pub struct Reply {
@@ -117,7 +119,7 @@ impl Driver {
     pub fn call(&mut self, tool: &str, mut arguments: Value) -> Result<Reply, Failure> {
         if let (Some(takes), Some(given)) = (self.takes.get(tool), arguments.as_object_mut()) {
             // Only these can go without changing what the call does.
-            for extra in ["timeout_ms", "screenshot_format", "max_elements"] {
+            for extra in ["timeout_ms", "screenshot_format", "max_elements", "delay_ms", "post_action_wait"] {
                 if !takes.iter().any(|t| t == extra) {
                     given.remove(extra);
                 }
@@ -125,7 +127,7 @@ impl Driver {
         }
         let mut result = self
             .request("tools/call", json!({ "name": tool, "arguments": arguments }))
-            .map_err(|text| Failure { code: "driver".into(), text, nothing_done: false })?;
+            .map_err(|text| Failure { code: "driver".into(), text, nothing_done: false, wants_front: false })?;
         let content = result["content"].as_array().cloned().unwrap_or_default();
         let data = result["structuredContent"].take();
         if result["isError"] == true {
@@ -133,6 +135,7 @@ impl Driver {
                 code: data["code"].as_str().or(data["refusal"]["code"].as_str()).unwrap_or("failed").into(),
                 text: content.iter().find_map(|c| c["text"].as_str()).unwrap_or("no reason given").into(),
                 nothing_done: data["effect"] == "refused" || data["status"] == "refused",
+                wants_front: data["escalation"]["recommended"] == "foreground",
             });
         }
         let image = content.iter().find(|c| c["type"] == "image").and_then(|c| c["data"].as_str()).map(str::to_owned);
@@ -142,7 +145,7 @@ impl Driver {
     /// Acts without taking the person's focus, and takes it only where the app ignores input in the background.
     pub fn act(&mut self, tool: &str, mut arguments: Value) -> Result<Reply, Failure> {
         match self.call(tool, arguments.clone()) {
-            Err(f) if f.nothing_done && matches!(f.code.as_str(), "background_unavailable" | "set_value_unavailable") => {
+            Err(f) if arguments["delivery_mode"].is_null() && f.nothing_done && (f.wants_front || matches!(f.code.as_str(), "background_unavailable" | "set_value_unavailable")) => {
                 arguments["delivery_mode"] = json!("foreground");
                 self.call(tool, arguments)
             }
