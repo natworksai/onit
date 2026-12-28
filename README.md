@@ -18,6 +18,14 @@ OnIt is a small bar that floats above your Dock. Say "fill in this form from my 
 - **Stops when you say so.** <kbd>Esc</kbd> stops it, and moving the mouse pauses it.
 - **Your choice of AI.** OpenAI, Claude, Gemini or DeepSeek, paid by you directly to them.
 
+## How fast it is
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/benchmark-dark.png"><img src="docs/images/benchmark-light.png" width="760" alt="Bar chart of the median time to fill in the same job form: OnIt 8.7 seconds, Moonwalk 23.9, Skydive 24.1, openSkydive 35.7, Kalino 67.8, Freefall 71.3 and TuriX 207.1"></picture></p>
+
+OnIt got all three Mac forms of [SkyBench](https://github.com/0xtigerclaw/skybench) completely right, in 8.9, 8.1 and 8.7 seconds, on an Apple M5 with OpenAI's gpt-6.1-terra. We ran OnIt ourselves, once per form. The other times are SkyBench's published ones, from other Macs, so they are a guide and not a race on the same computer. It is also one kind of form, and says little about other tasks.
+
+This was measured with the version in [pull request 1](https://github.com/natworksai/onit/pull/1), which isn't in the download yet.
+
 ## Install
 
 You need a Mac with an Apple chip, macOS 14 or later, and a key from one of the providers above.
