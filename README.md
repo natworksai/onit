@@ -16,9 +16,17 @@ OnIt is a small bar that floats above your Dock. Say "fill in this form from my 
 
 ## Install
 
-There is no ready-made download yet, so you build it yourself.
+You need a Mac with an Apple chip, macOS 14 or later, and a key from one of the providers above.
 
-You need macOS 14 or later, [Rust](https://rustup.rs), Xcode 26 or its command line tools (Swift 6.2 or later), and a key from one of the providers above.
+1. Download `OnIt.zip` from the [releases page](https://github.com/natworksai/onit/releases) and open it.
+2. Drag OnIt into your Applications folder and double-click it there. Apple hasn't checked this app, so your Mac refuses to open it. Click **Done**, not Move to Trash.
+3. In System Settings > Privacy & Security, scroll down and click **Open Anyway**.
+
+The setup window then asks for two permissions, Accessibility and Screen Recording, and for your key. The microphone is optional. `Start here.txt` in the download explains each step.
+
+### Build it yourself
+
+You also need [Rust](https://rustup.rs) and Xcode 26 or its command line tools (Swift 6.2 or later).
 
 ```sh
 git clone https://github.com/natworksai/onit.git
@@ -26,8 +34,6 @@ cd onit
 app/build.sh --with-driver
 open app/build/OnIt.app
 ```
-
-The setup window then asks for two permissions, Accessibility and Screen Recording, and for your key. The microphone is optional.
 
 `--with-driver` puts [Cua Driver](https://github.com/trycua/cua), the part that clicks and types, inside the app. The script downloads it and checks it against the checksums published with its release.
 
