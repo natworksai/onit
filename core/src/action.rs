@@ -16,8 +16,7 @@ pub enum Action {
     Look,
     Read,
     /// `answer`: it tells the person something they asked, rather than that a task is finished.
-    /// `shows`: words that come up in the window once it has worked, so that the program can see it for itself.
-    Done { say: String, answer: bool, shows: Option<String> },
+    Done { say: String, answer: bool },
     /// `why` is one of a few fixed words, for the log.
     Fail { say: String, why: &'static str },
     /// The words weren't meant for the computer.
@@ -76,11 +75,8 @@ impl Action {
             "look" => Action::Look,
             "read" => Action::Read,
             "done" => match v["answer"].as_str() {
-                Some(answer) => Action::Done { say: answer.into(), answer: true, shows: None },
-                None => {
-                    let shows = v["shows"].as_str().map(str::trim).filter(|words| !words.is_empty()).map(str::to_owned);
-                    Action::Done { say: text("say")?, answer: false, shows }
-                }
+                Some(answer) => Action::Done { say: answer.into(), answer: true },
+                None => Action::Done { say: text("say")?, answer: false },
             },
             "fail" => Action::Fail {
                 say: text("say")?,

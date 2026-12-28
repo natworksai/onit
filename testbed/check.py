@@ -7,7 +7,6 @@ import time
 
 HERE = pathlib.Path(__file__).parent
 SAVED = pathlib.Path("/tmp/saved.json")
-os.environ["PATH"] = f"{HERE / 'bin'}:{os.environ['PATH']}"
 
 
 def visit(path):
@@ -99,20 +98,6 @@ check("a menu, a date, a time, a number, tick boxes and a choice all reach the p
 visit("/more")
 code, seen = run("Date and save", answer="yes")
 check("a date is shown to the model before a button is pressed", code == 0 and not SAVED.exists(), seen[-1])
-
-for wrongly, turns in [("", 1), (" wrongly", 2)]:
-    visit("/more")
-    code, seen = run("Quickly save" + wrongly)
-    check(f"a click is confirmed{wrongly} in {turns} turn(s)", code == 0 and SAVED.exists() and seen[-1]["numbers"]["turns"] == turns, seen[-1])
-    print("     ", seen[-1].get("seconds"), "s", seen[-1].get("numbers", {}).get("steps"))
-visit("/linked")
-code, seen = run("Go to the trip")
-check("a page is opened and confirmed in one turn", code == 0 and seen[-1]["numbers"]["turns"] == 1, seen[-1])
-print("     ", seen[-1].get("seconds"), "s", seen[-1].get("numbers", {}).get("steps"))
-
-visit("/linked")
-code, seen = run("Trust the echo")
-check("words that were typed don't confirm themselves", code == 0 and seen[-1]["numbers"]["turns"] in (2, 3), seen[-1])
 
 visit("/linked")
 code, seen = run("Only the city")

@@ -99,18 +99,6 @@ def reply(messages):
         if turn == 2 and "rows have moved" in now:
             return [{"do": "set", "at": row("Name"), "text": "Meera"}, {"do": "click", "at": row("Save trip")}]
         return [{"do": "done", "say": "Finished."}]
-    if request.startswith("Quickly save"):
-        words = "Trip lost" if "wrongly" in request else "Trip saved"
-        if turn == 1:
-            return [{"do": "set", "at": row("Name"), "text": "Meera"}, {"do": "click", "at": row("Save trip")}, {"do": "done", "say": "Trip saved", "shows": words}]
-        return [{"do": "done", "say": "Seen."} if "didn't come up" in now and "Trip saved" in now else {"do": "fail", "say": now[:200]}]
-    if request.startswith("Trust the echo"):
-        # The street's name comes up in the page as soon as it is typed, whether or not the button did anything.
-        if turn == 1:
-            return [{"do": "set", "at": row("Street"), "text": "MG Road"}, {"do": "click", "at": row("Look up")}, {"do": "done", "say": "Found", "shows": "MG Road"}]
-        return [{"do": "done", "say": "Seen."} if "didn't come up" in now else {"do": "fail", "say": now[:200]}]
-    if request.startswith("Go to the trip"):
-        return [{"do": "open", "app": "Chromium-browser", "url": "http://127.0.0.1:8123/more"}, {"do": "done", "say": "Opened", "shows": "Trip form"}] if turn == 1 else [{"do": "fail", "say": now[:200]}]
     if request.startswith("Only the city"):
         if turn == 1:
             return [{"do": "set", "at": row("City"), "text": "Kochi"}, {"do": "click", "at": row("Save")}]

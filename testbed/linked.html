@@ -4,10 +4,9 @@
 <label>Notes <textarea name="Notes" rows="6">Ring the bell twice.
 The dog is friendly.
 Leave it with a neighbour.</textarea></label>
-<button>Save</button><button type="button">Look up</button><p id="echo"></p><p role="status" id="s"></p></form>
+<button>Save</button><p role="status" id="s"></p></form>
 <script>
 // Writing the city changes the code, as address forms do.
 document.querySelector("[name=City]").addEventListener("input", () => { document.querySelector("[name=Code]").value = "682001"; });
-document.querySelector("[name=Street]").addEventListener("input", (e) => { document.getElementById("echo").textContent = e.target.value; });
 function save(){fetch("/save",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(document.getElementById("form"))))}).then(()=>{document.getElementById("s").textContent="Saved"})}
 </script>
