@@ -24,6 +24,8 @@ pub struct Screen {
     pub cursor: Option<u64>,
     /// The driver says of each control whether it has the cursor.
     pub cursor_known: bool,
+    /// Rows whose number is another one for the driver, because something before them came or went since the model saw them.
+    pub moved: HashMap<u64, u64>,
 }
 
 const BOXES: &[&str] = &[
@@ -70,7 +72,10 @@ impl Screen {
             }
             kept.push(row);
         }
-        Screen { snapshot: snapshot.into(), rows: kept, cut_short, cursor: None, cursor_known: false }
+        for row in &mut kept {
+            row.name_half();
+        }
+        Screen { snapshot: snapshot.into(), rows: kept, cut_short, cursor: None, cursor_known: false, moved: HashMap::new() }
     }
 
     /// Adds what the driver knows of a control and its rows leave out, such as whether it is on, or the number it shows.
@@ -117,6 +122,7 @@ impl Screen {
                 });
                 let value = value.map(|v| v.strip_suffix(".0").map_or(v.clone(), str::to_owned));
                 row.value = value.filter(|v| *v != row.label).unwrap_or_default();
+                row.name_half();
             }
         }
     }
@@ -128,6 +134,7 @@ impl Screen {
         });
         if same {
             self.snapshot.clone_from(&newer.snapshot);
+            self.moved.clone_from(&newer.moved);
         }
         same
     }
@@ -140,8 +147,58 @@ impl Screen {
         self.rows.iter().find(|r| r.at == Some(at))
     }
 
+    /// What to call a control when talking to the person. A part of something, such as the hour of a time, has the name of
+    /// the whole in the line before the first part.
+    pub fn name(&self, row: &Row) -> String {
+        let place = self.rows.iter().position(|r| r.at.is_some() && r.at == row.at && r.label == row.label);
+        let before = self.rows[..place.unwrap_or(0)].iter().rev();
+        let mut before = before.skip_while(|r| r.role == row.role || r.at.is_none() && !r.value.contains(char::is_alphabetic));
+        match before.next() {
+            Some(whole) if !row.takes_text() && (whole.at.is_none() || ["date", "time", "group"].iter().any(|kind| whole.role.contains(kind))) => {
+                let name = if whole.at.is_none() { whole.value.trim() } else { whole.label.trim() };
+                if name.is_empty() || row.label.to_lowercase().contains(&name.to_lowercase()) { row.label.clone() } else { format!("{name} ({})", row.label) }
+            }
+            _ => row.label.clone(),
+        }
+    }
+
     pub fn token(&self, at: u64) -> String {
-        format!("{}:{at}", self.snapshot)
+        format!("{}:{}", self.snapshot, self.moved.get(&at).unwrap_or(&at))
+    }
+
+    /// The same look with the numbers of an older one, as those are what the model goes by. Each row is found again by its
+    /// place among those of its kind and name. When one can't be, or their count changed, the look stays as it is.
+    pub fn numbered_as(mut self, old: &Screen) -> Screen {
+        fn kinds(screen: &Screen) -> HashMap<(&str, &str), Vec<usize>> {
+            let mut kinds: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+            for (i, row) in screen.rows.iter().enumerate().filter(|(_, r)| r.at.is_some()) {
+                kinds.entry((&row.role, &row.label)).or_default().push(i);
+            }
+            kinds
+        }
+        let (before, now) = (kinds(old), kinds(&self));
+        let mut numbers: HashMap<usize, u64> = HashMap::new();
+        for (kind, places) in &before {
+            let Some(found) = now.get(kind).filter(|found| found.len() == places.len()) else { return self };
+            numbers.extend(found.iter().zip(places).filter_map(|(new, was)| Some((*new, old.rows[*was].at?))));
+        }
+        let mut free = old.rows.iter().chain(&self.rows).filter_map(|r| r.at).max().unwrap_or(0);
+        let mut moved = HashMap::new();
+        for (i, row) in self.rows.iter_mut().enumerate() {
+            let Some(real) = row.at else { continue };
+            let number = numbers.get(&i).copied().unwrap_or_else(|| {
+                free += 1;
+                free
+            });
+            if self.cursor == Some(real) && !moved.values().any(|r| *r == real) {
+                self.cursor = Some(number);
+            }
+            moved.insert(number, real);
+            row.at = Some(number);
+        }
+        moved.retain(|number, real| number != real);
+        self.moved = moved;
+        self
     }
 
     pub fn show(&self) -> String {
@@ -200,6 +257,14 @@ impl Row {
             line += &format!(" ({note})");
         }
         line
+    }
+
+    /// The part of a time that is morning or afternoon has no name in some apps, unlike the hour and the minutes.
+    fn name_half(&mut self) {
+        let half = ["am", "pm"].contains(&self.value.trim().to_lowercase().as_str());
+        if half && self.at.is_some() && self.label.is_empty() && !self.takes_text() {
+            self.label = "AM/PM".into();
+        }
     }
 
     /// A field to write in.
@@ -293,11 +358,31 @@ mod tests {
     }
 
     #[test]
+    fn morning_or_afternoon_gets_a_name() {
+        let screen = Screen::read("- [1] AXIncrementor \"hour\" = \"9\"\n- [2] AXIncrementor = \"PM\"\n- [3] AXTextField = \"PM\"\n", "s1", false);
+        assert_eq!(screen.rows.iter().map(|r| r.label.as_str()).collect::<Vec<_>>(), ["hour", "AM/PM", ""]);
+    }
+
+    #[test]
     fn a_running_clock_does_not_count_as_change() {
         let screen = |label: &str| Screen { rows: vec![Row { label: label.into(), ..Row::default() }], ..Screen::default() };
         assert!(screen("0:09 of 3:20").alike(&screen("0:10 of 3:20")));
         assert!(!screen("Loading").alike(&screen("Play")));
         assert!(!screen("Play").alike(&Screen::default()));
+    }
+
+    #[test]
+    fn a_row_keeps_its_number_when_others_come_or_go() {
+        let old = Screen::read("- [1] AXTextArea \"Notes\"\n- [2] AXIncrementor \"day\"\n- [3] AXIncrementor \"day\"\n- [4] AXButton \"Save\"\n", "s1", false);
+        let tree = "- [1] AXTextArea \"Notes\" = \"Hi\"\n- [2] AXGroup \"Hi\"\n- [3] AXIncrementor \"day\"\n- [4] AXIncrementor \"day\" = \"5\"\n- [5] AXButton \"Save\"\n";
+        let now = Screen::read(tree, "s2", false).numbered_as(&old);
+        assert_eq!((now.row(3).unwrap().value.as_str(), now.row(4).unwrap().label.as_str()), ("5", "Save"));
+        let mut seen = old.clone();
+        assert!(seen.follow(&now));
+        assert_eq!((seen.token(1), seen.token(3), seen.token(4)), ("s2:1".into(), "s2:4".into(), "s2:5".into()));
+        // One of two that look the same is gone, so there is no telling which.
+        let fewer = Screen::read("- [1] AXTextArea \"Notes\"\n- [2] AXIncrementor \"day\"\n- [3] AXButton \"Save\"\n", "s3", false).numbered_as(&old);
+        assert!(!seen.follow(&fewer));
     }
 
     #[test]
